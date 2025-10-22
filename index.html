@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Projectile Range Optimizer — Dual Trajectories</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg: #0b1020;
+      --panel: rgba(255,255,255,0.08);
+      --text: #e9eefc; --muted:#b3c0e0;
+      --accentA: #8af0ff;  /* A current */
+      --accentAOpt:#81fbb8;/* A optimal */
+      --envA:    #8af0ff;  /* A envelope (matches A color) */
+      --accentB: #ffd16b;  /* B current */
+      --accentBOpt:#a6ff9b;/* B optimal */
+      --envB:    #ffd16b;  /* B envelope (matches B color) */
+      --chip-bg: rgba(7,14,30,.6); --chip-bd: rgba(138,240,255,.25);
+      --radius:16px; --shadow:0 20px 60px rgba(0,0,0,0.5);
+      --header-h:64px;
+      /* canvas + control tokens */
+      --canvas-top:#061028; --canvas-mid:#071432; --canvas-bot:#0a1430;
+      --ground:#0c1a18; --grid:rgba(255,255,255,0.06); --axis:#91a6d8;
+      --slider-track:#1f2a4d; --slider-thumb:#8af0ff;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;color:var(--text);background: radial-gradient(1200px 800px at 20% -10%, #1a2550 0%, #0e1633 45%, #0b1020 100%);font:500 16px/1.35 'Outfit', ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;overflow:auto}
+    header{height:var(--header-h);display:flex;align-items:center;justify-content:space-between;padding:10px clamp(14px,2vw,24px);border-bottom:1px solid rgba(255,255,255,.06);background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0));backdrop-filter:saturate(120%) blur(6px);position:sticky;top:0;z-index:10}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:40px;aspect-ratio:1;border-radius:12px;background:conic-gradient(from 210deg at 50% 50%, #81fbb8, #8af0ff, #a58bff, #81fbb8);box-shadow:0 0 0 2px rgba(255,255,255,.06) inset,0 0 25px rgba(129,251,184,.25),0 0 10px rgba(138,240,255,.45)}
+    h1{font-size: clamp(18px,2vw,24px);margin:0;font-weight:700}
+    .sub{font-size:12px;color:var(--muted)}
+    .chip{background:var(--chip-bg);border:1px solid var(--chip-bd);color:#cfe9ff;padding:6px 10px;font-size:12px;border-radius:999px;backdrop-filter: blur(8px)}
+
+    .app{display:grid;grid-template-columns:420px 1fr;gap:12px;padding:12px}
+    .left{display:flex;flex-direction:column;gap:14px;min-width:380px}
+    .panel{background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .controls{padding:18px}
+    h2{font-size:16px;margin:0 0 6px;color:var(--muted)}
+    .row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin:10px 0}
+    .sliderRow{display:grid;grid-template-columns:1fr minmax(0,1fr) 110px;gap:10px;align-items:center}
+    input[type="number"]{width:110px;background:#0f152b;color:var(--text);border:1px solid #263157;border-radius:10px;padding:8px 10px;outline:none}
+    input[type="range"]{-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;background:var(--slider-track);outline:none}
+    input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:var(--slider-thumb);border:2px solid #d6e4ff33;box-shadow:0 3px 8px #0008}
+    input[type="range"]::-moz-range-thumb{width:18px;height:18px;border:none;border-radius:50%;background:var(--slider-thumb)}
+
+    .buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+    .btn{padding:10px 12px;border-radius:12px;cursor:pointer;font-weight:700;letter-spacing:.2px}
+    .btn-fill{background:linear-gradient(90deg,#81fbb8,#8af0ff);color:#06101b;border:none;box-shadow:0 6px 18px rgba(129,251,184,.25)}
+    .btn-ghost{background:#141a33;color:var(--text);border:1px solid #2b365f}
+
+    .legend2{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:13px}
+    .chip2{display:flex;align-items:center;gap:8px}
+    .dot{width:10px;height:10px;border-radius:50%}
+
+    .readout{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px;font-size:14px}
+    .readout .card{background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px}
+
+    .right{position:relative}
+    .canvas-wrap{position:relative;height:70vh;background:radial-gradient(1200px 600px at 80% -10%, rgba(138,240,255,.15) 0%, rgba(138,240,255,0) 50%),linear-gradient(180deg,#0f1630,#0a0f21);border:1px solid rgba(255,255,255,.08);border-radius:var(--radius);overflow:hidden}
+    #scene{width:100%;height:100%;display:block}
+
+    .titleRow{margin-top:6px;font-weight:700;color:#cfe0ff;display:flex;justify-content:space-between;align-items:center}
+    .toggleLbl{display:flex;align-items:center;gap:6px;font-size:13px;color:#b3c0e0}
+
+    /* --- Light theme overrides --- */
+    [data-theme="light"]{
+      --bg: #f7f9ff;
+      --panel: rgba(0,0,0,0.06);
+      --text:#0c1630; --muted:#334166;
+      --chip-bg: rgba(255,255,255,.9); --chip-bd: rgba(20,40,90,.15);
+      --shadow: 0 18px 40px rgba(13,30,60,0.12);
+      /* light canvas + controls */
+      --canvas-top:#f5f8ff; --canvas-mid:#eef3ff; --canvas-bot:#eaf0ff;
+      --ground:#e6ecfb; --grid:rgba(20,40,90,0.15); --axis:#334166;
+      --slider-track:#d9e1ff; --slider-thumb:#3b6cff;
+    }
+    [data-theme="light"] body{ background: radial-gradient(1200px 800px at 20% -10%, #eef3ff 0%, #edf1fb 45%, #e7ecfb 100%); }
+    [data-theme="light"] .panel{ background: linear-gradient(180deg, rgba(0,0,0,.03), rgba(0,0,0,.01)); border-color: rgba(10,20,40,.12); }
+    [data-theme="light"] header{ border-bottom-color: rgba(10,20,40,.08); background:linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.55)); }
+    [data-theme="light"] .btn-ghost{ background:#ffffff; color:#0c1630; border:1px solid #d9e1ff }
+    [data-theme="light"] input[type="number"]{ background:#ffffff; color:#0c1630; border-color:#d1daf2 }
+    [data-theme="light"] input[type="range"]{ background:var(--slider-track) }
+    [data-theme="light"] .canvas-wrap{ background: radial-gradient(1200px 600px at 80% -10%, rgba(90,120,255,.12) 0%, rgba(90,120,255,0) 50%), linear-gradient(180deg,#f5f8ff,#edf2ff); border-color: rgba(10,20,40,.12) }
+    [data-theme="light"] .readout .card{ border-color: rgba(10,20,40,.12) }
+    [data-theme="light"] .titleRow{ color:#1a274f; }
+
+    /* Floating theme toggle */
+    .theme-toggle{ position:fixed; right:16px; bottom:16px; z-index:20; display:inline-flex; align-items:center; justify-content:center; width:46px; height:46px; border-radius:999px; border:1px solid rgba(255,255,255,.18); background:linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); backdrop-filter: blur(8px) saturate(120%); box-shadow: 0 10px 24px rgba(0,0,0,.35); cursor:pointer }
+    .theme-toggle svg{ width:22px; height:22px }
+    [data-theme="light"] .theme-toggle{ border-color: rgba(10,20,40,.12); background: #ffffff; box-shadow: 0 10px 24px rgba(13,30,60,.12) }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo"></div>
+      <div>
+        <h1>Projectile Range Optimizer</h1>
+        <div class="sub">Dual trajectories with envelopes • Max-range optimizer • No drag</div>
+      </div>
+    </div>
+    <div class="legend">
+      <span class="chip">Ground y = 0</span>
+      <span class="chip">Units: m, s</span>
+    </div>
+  </header>
+
+  <!-- Theme toggle button -->
+  <button id="themeBtn" class="theme-toggle" aria-label="Toggle light/dark">
+    <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></svg>
+  </button>
+
+  <div class="app">
+    <div class="left">
+      <div class="panel controls">
+        <h2>Controls</h2>
+        <div class="sub" style="margin-bottom:8px">Compare two launches (A & B). Gravity is shared.</div>
+
+        <!-- Trajectory A -->
+        <div class="titleRow">
+          <span>Trajectory A</span>
+          <label class="toggleLbl"><input id="toggleA" type="checkbox" checked style="accent-color: var(--accentA)"> Show</label>
+        </div>
+        <div class="sliderRow">
+          <label for="angleA">Angle A (°)</label>
+          <input id="angleA" type="range" min="0.1" max="89.9" step="0.1" value="45">
+          <input id="angleANum" type="number" value="45" step="0.1" />
+        </div>
+        <div class="sliderRow">
+          <label for="speedA_rng">Speed A (m/s)</label>
+          <input id="speedA_rng" type="range" min="1" max="120" step="0.1" value="30">
+          <input id="speedA" type="number" value="30" min="0.1" step="0.1" />
+        </div>
+        <div class="sliderRow">
+          <label for="heightA_rng">Height A (m)</label>
+          <input id="heightA_rng" type="range" min="0" max="100" step="0.1" value="10">
+          <input id="heightA" type="number" value="10" min="0" step="0.1" />
+        </div>
+
+        <!-- Trajectory B -->
+        <div class="titleRow">
+          <span>Trajectory B</span>
+          <label class="toggleLbl"><input id="toggleB" type="checkbox" checked style="accent-color: var(--accentB)"> Show</label>
+        </div>
+        <div class="sliderRow">
+          <label for="angleB">Angle B (°)</label>
+          <input id="angleB" type="range" min="0.1" max="89.9" step="0.1" value="35">
+          <input id="angleBNum" type="number" value="35" step="0.1" />
+        </div>
+        <div class="sliderRow">
+          <label for="speedB_rng">Speed B (m/s)</label>
+          <input id="speedB_rng" type="range" min="1" max="120" step="0.1" value="30">
+          <input id="speedB" type="number" value="30" min="0.1" step="0.1" />
+        </div>
+        <div class="sliderRow">
+          <label for="heightB_rng">Height B (m)</label>
+          <input id="heightB_rng" type="range" min="0" max="100" step="0.1" value="10">
+          <input id="heightB" type="number" value="10" min="0" step="0.1" />
+        </div>
+
+        <!-- Shared gravity -->
+        <div class="row" style="margin-top:2px"><label for="grav">Gravity g (m/s²)</label><input id="grav" type="number" value="9.81" min="0.1" step="0.01" /></div>
+
+        <div class="buttons">
+          <button id="play" class="btn btn-ghost">▶ Play</button>
+          <button id="reset" class="btn btn-ghost">↺ Reset</button>
+          <button id="optA" class="btn btn-fill">★ Optimize A</button>
+          <button id="optB" class="btn btn-fill">★ Optimize B</button>
+          <button id="toggleEnv" class="btn btn-ghost" style="grid-column: span 2">Envelopes: Both ON</button>
+        </div>
+
+        <div class="legend2">
+          <div class="chip2"><span class="dot" style="background:var(--accentA)"></span> A Trajectory</div>
+          <div class="chip2"><span class="dot" style="background:var(--accentAOpt)"></span> A Optimal</div>
+          <div class="chip2"><span class="dot" style="background:var(--envA)"></span> A Envelope</div>
+          <div class="chip2"><span class="dot" style="background:var(--accentB)"></span> B Trajectory</div>
+          <div class="chip2"><span class="dot" style="background:var(--accentBOpt)"></span> B Optimal</div>
+          <div class="chip2"><span class="dot" style="background:var(--envB)"></span> B Envelope</div>
+        </div>
+
+        <div class="readout" id="readout"></div>
+      </div>
+    </div>
+
+    <div class="right panel canvas-wrap">
+      <canvas id="scene"></canvas>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ---------- Theme ----------
+  let __ready = false;
+  const THEME_KEY = 'projo-theme';
+  const root = document.documentElement;
+  function setIcon(mode){
+    const ic = document.getElementById('themeIcon');
+    ic.innerHTML = mode==='light'
+      ? '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'
+      : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  }
+  function applyTheme(mode){ root.setAttribute('data-theme', mode); setIcon(mode); localStorage.setItem(THEME_KEY, mode); if(__ready && typeof draw==='function') draw(); }
+  (function initTheme(){ const saved = localStorage.getItem(THEME_KEY); const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches; applyTheme(saved || (prefersLight? 'light' : 'dark')); })();
+  document.getElementById('themeBtn').addEventListener('click', ()=>{ const cur = root.getAttribute('data-theme')||'dark'; applyTheme(cur==='dark'?'light':'dark'); });
+
+  // ---------- Math core ----------
+  const toRad = d => d*Math.PI/180; const toDeg = r => r*180/Math.PI;
+  function timeOfFlight(v, theta, g, h){ const vy=v*Math.sin(theta); const disc=vy*vy+2*g*h; return (vy + Math.sqrt(Math.max(0,disc)))/g; }
+  function rangeFor(v, theta, g, h){ const vx=v*Math.cos(theta); return vx * timeOfFlight(v,theta,g,h); }
+  function apexHeight(v, theta, g, h){ const vy=v*Math.sin(theta); return h + (vy*vy)/(2*g); }
+  function optimizeAngle(v, g, h){ let a=0.0001,b=Math.PI/2-0.0001; const phi=(Math.sqrt(5)-1)/2; let c=b-phi*(b-a), d=a+phi*(b-a); let fc=rangeFor(v,c,g,h), fd=rangeFor(v,d,g,h); for(let i=0;i<80;i++){ if(fc<fd){ a=c; c=d; fc=fd; d=a+phi*(b-a); fd=rangeFor(v,d,g,h);} else { b=d; d=c; fd=fc; c=b-phi*(b-a); fc=rangeFor(v,c,g,h);} if(b-a<1e-9) break;} const theta=(a+b)/2; return { theta, bestR: rangeFor(v,theta,g,h) }; }
+
+  // ---------- Elements ----------
+  const el = id => document.getElementById(id);
+  const scene = el('scene'); const ctx = scene.getContext('2d');
+  const angleA=el('angleA'), angleANum=el('angleANum'); const speedA=el('speedA'), speedA_rng=el('speedA_rng'); const heightA=el('heightA'), heightA_rng=el('heightA_rng');
+  const angleB=el('angleB'), angleBNum=el('angleBNum'); const speedB=el('speedB'), speedB_rng=el('speedB_rng'); const heightB=el('heightB'), heightB_rng=el('heightB_rng');
+  const gravInp=el('grav');
+  const playBtn=el('play'), resetBtn=el('reset');
+  const optABtn=el('optA'), optBBtn=el('optB');
+  const envToggle=el('toggleEnv');
+  const readout=el('readout');
+  const toggleA=el('toggleA'), toggleB=el('toggleB');
+
+  let running=false, showEnvA=true, showEnvB=true, showTrajA=true, showTrajB=true, t=0, lastStamp=0;
+
+  function getParams(){ return { A:{ angle:+angleA.value, v:+speedA.value, h:+heightA.value }, B:{ angle:+angleB.value, v:+speedB.value, h:+heightB.value }, g:+gravInp.value }; }
+
+  // ---------- Events ----------
+  // A controls
+  angleA.addEventListener('input', ()=>{ angleANum.value=angleA.value; draw(); });
+  angleANum.addEventListener('input', ()=>{ angleA.value=angleANum.value; draw(); });
+  speedA.addEventListener('input', ()=>{ speedA_rng.value = speedA.value; draw(); });
+  speedA_rng.addEventListener('input', ()=>{ speedA.value = speedA_rng.value; draw(); });
+  heightA.addEventListener('input', ()=>{ heightA_rng.value = heightA.value; draw(); });
+  heightA_rng.addEventListener('input', ()=>{ heightA.value = heightA_rng.value; draw(); });
+
+  // B controls
+  angleB.addEventListener('input', ()=>{ angleBNum.value=angleB.value; draw(); });
+  angleBNum.addEventListener('input', ()=>{ angleB.value=angleBNum.value; draw(); });
+  speedB.addEventListener('input', ()=>{ speedB_rng.value = speedB.value; draw(); });
+  speedB_rng.addEventListener('input', ()=>{ speedB.value = speedB_rng.value; draw(); });
+  heightB.addEventListener('input', ()=>{ heightB_rng.value = heightB.value; draw(); });
+  heightB_rng.addEventListener('input', ()=>{ heightB.value = heightB_rng.value; draw(); });
+
+  // Shared
+  gravInp.addEventListener('input', draw);
+  toggleA.addEventListener('change', e=>{ showTrajA = e.target.checked; draw(); });
+  toggleB.addEventListener('change', e=>{ showTrajB = e.target.checked; draw(); });
+
+  playBtn.addEventListener('click', ()=>{ running=!running; playBtn.textContent = running? '⏸ Pause' : '▶ Play'; if(running){ t=0; lastStamp=0; } });
+  resetBtn.addEventListener('click', ()=>{ running=false; playBtn.textContent='▶ Play'; t=0; lastStamp=0; draw(); });
+  envToggle.addEventListener('click', ()=>{ showEnvA=!showEnvA; showEnvB=!showEnvB; envToggle.textContent = `Envelopes: ${showEnvA&&showEnvB? 'Both ON' : (!showEnvA&&!showEnvB? 'Both OFF' : (showEnvA? 'A ON, B OFF' : 'A OFF, B ON'))}`; draw(); });
+  optABtn.addEventListener('click', ()=>{ const {A,g}=getParams(); const {theta}=optimizeAngle(A.v,g,A.h); angleA.value=(toDeg(theta)).toFixed(2); angleANum.value=angleA.value; draw(); });
+  optBBtn.addEventListener('click', ()=>{ const {B,g}=getParams(); const {theta}=optimizeAngle(B.v,g,B.h); angleB.value=(toDeg(theta)).toFixed(2); angleBNum.value=angleB.value; draw(); });
+
+  // ---------- Sizing ----------
+  function resize(){ const dpr=Math.min(window.devicePixelRatio||1,2); const rect=scene.parentElement.getBoundingClientRect(); scene.width=Math.floor(rect.width*dpr); scene.height=Math.floor(rect.height*dpr); scene.style.width=rect.width+'px'; scene.style.height=rect.height+'px'; ctx.setTransform(dpr,0,0,dpr,0,0); draw(); }
+  window.addEventListener('resize', resize);
+
+  // ---------- Background & axes ----------
+  function computeWorldBounds(){
+    const {A,B,g} = getParams();
+    const thA = toRad(A.angle), thB = toRad(B.angle);
+    const RA = rangeFor(A.v, thA, g, A.h), RB = rangeFor(B.v, thB, g, B.h);
+    const HA = apexHeight(A.v, thA, g, A.h), HB = apexHeight(B.v, thB, g, B.h);
+    const {theta:thAopt} = optimizeAngle(A.v,g,A.h); const {theta:thBopt} = optimizeAngle(B.v,g,B.h);
+    const RAo = rangeFor(A.v, thAopt, g, A.h), RBo = rangeFor(B.v, thBopt, g, B.h);
+    const HAo = apexHeight(A.v, thAopt, g, A.h), HBo = apexHeight(B.v, thBopt, g, B.h);
+    const xmax = Math.max(showTrajA?RA:0, showTrajB?RB:0, showTrajA?RAo:0, showTrajB?RBo:0) * 1.12 + 1;
+    const ymax = Math.max(showTrajA?HA:0, showTrajB?HB:0, showTrajA?HAo:0, showTrajB?HBo:0, showTrajA?A.h:0, showTrajB?B.h:0) * 1.15 + 1;
+    return { xmax: Math.max(2, xmax), ymax: Math.max(2, ymax) };
+  }
+
+  function niceStep(span){ const pow=Math.pow(10,Math.floor(Math.log10(span))); const n=span/pow; return (n<1.5?1:n<3.5?2:n<7.5?5:10)*pow; }
+
+  function drawBackground(){
+    const cs = getComputedStyle(document.documentElement);
+    const top = cs.getPropertyValue('--canvas-top').trim() || '#061028';
+    const mid = cs.getPropertyValue('--canvas-mid').trim() || '#071432';
+    const bot = cs.getPropertyValue('--canvas-bot').trim() || '#0a1430';
+    const groundCol = cs.getPropertyValue('--ground').trim() || '#0c1a18';
+    const gridCol = cs.getPropertyValue('--grid').trim() || 'rgba(255,255,255,0.06)';
+    const axisCol = cs.getPropertyValue('--axis').trim() || '#91a6d8';
+
+    const {xmax,ymax}=computeWorldBounds(); const W=scene.clientWidth,H=scene.clientHeight; ctx.clearRect(0,0,W,H);
+    const grad=ctx.createLinearGradient(0,0,0,H); grad.addColorStop(0, top); grad.addColorStop(0.6, mid); grad.addColorStop(1, bot); ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+    for(let i=0;i<40;i++){ const x=(i*73 % W), y=(i*131 % (H*0.6)); ctx.fillStyle='rgba(255,255,255,0.06)'; ctx.fillRect(x,y,2,2); }
+    const ppmX=(W-40)/Math.max(2,xmax), ppmY=(H-40)/Math.max(2,ymax); const ppm=Math.min(ppmX,ppmY);
+    const groundY=H-20; ctx.fillStyle=groundCol; ctx.fillRect(0,groundY,W,20);
+    ctx.strokeStyle=gridCol; ctx.lineWidth=1; ctx.beginPath(); const xStep=niceStep(Math.max(2,xmax)/8); for(let x=0;x<=xmax;x+=xStep){ const sx=20+x*ppm; ctx.moveTo(sx,20); ctx.lineTo(sx,groundY);} ctx.stroke();
+    ctx.beginPath(); const yStep=niceStep(Math.max(2,ymax)/6); for(let y=0;y<=ymax;y+=yStep){ const sy=groundY - y*ppm; ctx.moveTo(20,sy); ctx.lineTo(W-20,sy);} ctx.stroke();
+    ctx.fillStyle=axisCol; ctx.font='12px Outfit, ui-sans-serif'; ctx.textAlign='center'; for(let x=0;x<=xmax;x+=xStep){ const sx=20+x*ppm; ctx.fillText(x.toFixed(0)+' m', sx, groundY+14);} ctx.textAlign='right'; for(let y=0;y<=ymax;y+=yStep){ const sy=groundY - y*ppm; ctx.fillText(y.toFixed(0), 16, sy+4);} 
+    return { ppm, groundY };
+  }
+
+  // ---------- Drawing ----------
+  function draw(){
+    const {A,B,g} = getParams();
+    const thA = toRad(A.angle), thB = toRad(B.angle);
+    const { ppm, groundY } = drawBackground();
+
+    // colors from CSS
+    const envACol = getComputedStyle(document.documentElement).getPropertyValue('--envA').trim()||'#8af0ff';
+    const envBCol = getComputedStyle(document.documentElement).getPropertyValue('--envB').trim()||'#ffd16b';
+    const accACol = getComputedStyle(document.documentElement).getPropertyValue('--accentA').trim()||'#8af0ff';
+    const accBCol = getComputedStyle(document.documentElement).getPropertyValue('--accentB').trim()||'#ffd16b';
+    const accAOpt = getComputedStyle(document.documentElement).getPropertyValue('--accentAOpt').trim()||'#81fbb8';
+    const accBOpt = getComputedStyle(document.documentElement).getPropertyValue('--accentBOpt').trim()||'#a6ff9b';
+
+    // Envelopes
+    if(showTrajA && showEnvA) drawEnvelope(A.v,g,A.h,ppm,groundY, envACol);
+    if(showTrajB && showEnvB) drawEnvelope(B.v,g,B.h,ppm,groundY, envBCol);
+
+    // Optimal paths
+    if(showTrajA){ const optA = optimizeAngle(A.v,g,A.h); drawTrajectory(A.v, optA.theta, g, A.h, ppm, groundY, accAOpt, 2.2, false); }
+    if(showTrajB){ const optB = optimizeAngle(B.v,g,B.h); drawTrajectory(B.v, optB.theta, g, B.h, ppm, groundY, accBOpt, 2.2, false); }
+
+    // Current paths
+    if(showTrajA) drawTrajectory(A.v, thA, g, A.h, ppm, groundY, accACol, 3.0, true, true);
+    if(showTrajB) drawTrajectory(B.v, thB, g, B.h, ppm, groundY, accBCol, 3.0, true, true);
+
+    // Launch guides
+    if(showTrajA) drawLauncherAngle(thA, A.h, ppm, groundY, accACol);
+    if(showTrajB) drawLauncherAngle(thB, B.h, ppm, groundY, accBCol);
+
+    // Readouts
+    const RA = rangeFor(A.v, thA, g, A.h), RB = rangeFor(B.v, thB, g, B.h);
+    const TA = timeOfFlight(A.v, thA, g, A.h), TB = timeOfFlight(B.v, thB, g, B.h);
+    const HA = apexHeight(A.v, thA, g, A.h), HB = apexHeight(B.v, thB, g, B.h);
+    updateReadout({ A:{ angle:A.angle, R:RA, T:TA, H:HA }, B:{ angle:B.angle, R:RB, T:TB, H:HB }, showA:showTrajA, showB:showTrajB, g });
+  }
+
+  function drawLauncherAngle(theta,h,ppm,groundY,color){ const x0=20,y0=groundY-h*ppm; const L=74; const x1=x0+L*Math.cos(theta), y1=y0-L*Math.sin(theta); ctx.strokeStyle=color+'44'; ctx.lineWidth=10; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.lineWidth=2; ctx.strokeStyle=color+'99'; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); }
+
+  function drawEnvelope(v,g,h,ppm,groundY,color){
+    const xMax=Math.sqrt((v*v/g)*((v*v/g)+2*h));
+    const N=200;
+    ctx.save();
+    ctx.lineWidth=2;
+    ctx.strokeStyle=color;
+    ctx.setLineDash([8,6]);
+    ctx.globalAlpha=0.9;
+    ctx.beginPath();
+    for(let i=0;i<=N;i++){
+      const x=xMax*(i/N);
+      const y=h + (v*v)/(2*g) - (g*x*x)/(2*v*v);
+      const sx=20+x*ppm, sy=groundY-y*ppm;
+      if(i===0) ctx.moveTo(sx,sy); else ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha=1;
+    ctx.restore();
+  }
+
+  function drawTrajectory(v,theta,g,h,ppm,groundY,stroke,width,showDot=false,trail=false){
+    const T=timeOfFlight(v,theta,g,h), N=240;
+    ctx.lineWidth=width; ctx.strokeStyle=stroke; ctx.shadowColor=stroke; ctx.shadowBlur=14; ctx.beginPath();
+    for(let i=0;i<=N;i++){
+      const tt=T*(i/N);
+      const x=v*Math.cos(theta)*tt;
+      const y=h+v*Math.sin(theta)*tt-0.5*g*tt*tt;
+      const sx=20+x*ppm, sy=groundY-y*ppm;
+      if(i===0) ctx.moveTo(sx,sy); else ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+    if(!trail) return;
+    const tt=running?Math.min(t,T):T;
+    const x=v*Math.cos(theta)*tt;
+    const y=h+v*Math.sin(theta)*tt-0.5*g*tt*tt;
+    const sx=20+x*ppm, sy=groundY-y*ppm;
+    const grd=ctx.createRadialGradient(sx,sy,0,sx,sy,16);
+    grd.addColorStop(0,stroke); grd.addColorStop(1,'#ffffff00');
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(sx,sy,8,0,Math.PI*2); ctx.fill();
+  }
+
+  function updateReadout({A,B,showA,showB,g}){
+    const cells = [];
+    if(showA){
+      cells.push(`<div class="card"><b>A: Angle</b>${Number(A.angle).toFixed(1)}°</div>`);
+      cells.push(`<div class="card"><b>A: Range</b>${A.R.toFixed(2)} m</div>`);
+      cells.push(`<div class="card"><b>A: Time</b>${A.T.toFixed(2)} s</div>`);
+      cells.push(`<div class="card"><b>A: Max height</b>${A.H.toFixed(2)} m</div>`);
+    }
+    if(showB){
+      cells.push(`<div class="card"><b>B: Angle</b>${Number(B.angle).toFixed(1)}°</div>`);
+      cells.push(`<div class="card"><b>B: Range</b>${B.R.toFixed(2)} m</div>`);
+      cells.push(`<div class="card"><b>B: Time</b>${B.T.toFixed(2)} s</div>`);
+      cells.push(`<div class="card"><b>B: Max height</b>${B.H.toFixed(2)} m</div>`);
+    }
+    cells.push(`<div class="card"><b>g</b>${Number(g).toFixed(2)} m/s²</div>`);
+    readout.innerHTML = cells.join('');
+  }
+
+  // ---------- Loop & init ----------
+  function loop(stamp){ if(running){ if(!lastStamp) lastStamp=stamp; const dt=Math.min(0.05,(stamp-lastStamp)/1000); lastStamp=stamp; t+=dt; draw(); } requestAnimationFrame(loop); }
+  function init(){ __ready = true; resize(); draw(); requestAnimationFrame(loop); }
+  init();
+})();
+</script>
+</body>
+</html>
